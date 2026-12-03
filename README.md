@@ -17,9 +17,9 @@ gap report to the production stage (`video-creator`).
 
 - `SKILL.md` — the skill (≈300 lines): the G-FOOTAGE gate, per-shot ranked
   candidates, quality floors and the rejection taxonomy
-  (`LIS RES ERA SUB WM AIP DUP`), per-file license verification on the file
+  (`LIS RES ERA SUB WM AIP DUP ULG`), per-file license verification on the file
   page (winner and reserve), the human relevance gate (per-shot
-  `klaim_narasi` + `bukti_visual`), the gap-strategy ladder, the eight
+  `klaim_narasi` + `bukti_terlihat`), the gap-strategy ladder, the eight
   legitimate visual classes (§3.5 — footage, video cuts, archive stills,
   newspaper cuts, generated illustration, maps, schemas, data artifacts,
   animation), and the map execution standard: a PETA-class shot is
@@ -33,6 +33,7 @@ gap report to the production stage (`video-creator`).
 
 ## Version history
 
+- **1.1.0** (2026-12-03) — asset repetition budget and contract tightening, from an Opus-led fix round against a combined three-lens critique: new `ULG` rejection code and a per-asset appearance budget — the ledger records `tampil_di` per asset, G-FOOTAGE reports every asset used in ≥3 shots, and a third use is legal only as a written `crop_detail` exception with a different claim (the same budget is enforced at plan time by story-and-shots and at assembly by video-creator). `shot_plan.json` is now the stated primary gate input, and the human relevance gate's observation column is renamed `bukti_visual` → `bukti_terlihat` to end its collision with the plan's demanded-evidence field — the gate itself (a human fills and signs it) is unchanged. The PETA/SKEMA standard paragraphs in §3.5 are replaced by references to the single canonical text, and the Juliane case narrative is condensed to its lessons (each verified to exist as a rule).
 - **1.0.0** (2026-12-03) — initial release: the G-FOOTAGE sourcing gate,
   ranked candidates with per-file license verification, the relevance gate,
   the eight visual classes, and the PETA map execution standard (real
