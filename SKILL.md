@@ -1,0 +1,308 @@
+---
+name: footage-finder
+description: Mencari dan membuktikan footage/aset visual (foto arsip, klip stok, gambar dokumen) untuk produksi video BER-SHOT-LIST — dokumenter K9 clipper, stickman, dan produksi naratif lain. Berdiri SEBELUM produksi sebagai tahap sourcing tersendiri dengan gerbang G-FOOTAGE: masukannya daftar shot/niat visual dari naskah TERKUNCI atau scene plan + daftar putih lisensi proyek pemakai + spesifikasi format; keluarannya paket aset per shot (berkas terpilih + cadangan + metadata siap-ledger dalam format aset_ledger.json clipper) + laporan celah. Memuat aturan set kandidat berperingkat per shot, lantai kualitas + taksonomi penolakan, kerajinan pencarian dan verifikasi lisensi per berkas, tangga strategi celah yang dipilih sadar, serta registry sumber terbukti. Gunakan saat diminta mencari, memilih, atau mengaudit footage/aset visual untuk sebuah produksi — BUKAN untuk merakit video (itu clipper/produksi) dan BUKAN untuk studi gaya (itu footage referensi, §9). Status: v0.2 — kerangka dari pelajaran dua produksi Juliane + serapan open-source 2026-12-02 (§11); serapan metode bukan validasi — belum tervalidasi di produksi nyata.
+---
+
+# Footage Finder
+
+Skill ini **mencari dan membuktikan** gambar: untuk setiap shot di daftar shot, ia mengantarkan berkas visual yang (a) benar subjeknya, (b) benar era/variannya, (c) cukup resolusinya, dan (d) lolos daftar putih lisensi proyek pemakai — atau menyatakan secara tertulis bahwa shot itu celah dan strategi apa yang dipilih untuk menutupnya. Ia tidak merakit video, tidak menulis naskah, dan tidak memutuskan shot ada atau tidak — keluarannya adalah paket aset siap-ledger + laporan celah (§7), menjadi masukan tahap produksi (§8).
+
+Skill ini lahir dari vonis user atas dua produksi dokumenter Juliane (v2, 2026-12-01; versi Fern, 2026-12-02): **naskah bagus, pemilihan footage kurang bagus** — karena sourcing selalu improvisasi di tengah produksi: foto subjek gugur lisensi baru ketahuan saat shot diisi, foto di bawah lantai resolusi tetap dipakai, niat visual diganti grafis darurat tanpa keputusan yang terlihat. Skill ini memindahkan semua keputusan itu ke **sebelum** produksi, di gerbangnya sendiri.
+
+Seluruh aturan lisensi di skill ini tunduk pada proyek pemakai. Untuk konsumen utama (clipper K9), daftar putih dan daftar hitam yang berlaku adalah `references/K9-edutainment.md` §4 di skill `clipper-ultimate`, dan format metadata keluaran adalah format ledger K9 §8 di dokumen yang sama. **Skill ini tidak membuat daftar putih atau format ledger saingan** — proyek lain menyerahkan daftar putihnya sendiri sebagai masukan (§1.1); bila proyek tidak punya, daftar putih K9 dipakai sebagai bawaan dan dicatat sebagai pinjaman.
+
+Prinsip yang mengikat seluruh skill:
+
+1. **Cari dulu, produksi kemudian.** Sourcing adalah tahap tersendiri yang selesai sebelum produksi dibuka. Tidak ada pencarian aset di tengah render; tidak ada substitusi diam-diam (§6, gerbang G-FOOTAGE).
+2. **Gerbang lisensi mengalahkan kecocokan visual.** Foto yang sempurna subjeknya tetapi di luar daftar putih = gugur. Pelajaran Juliane: seluruh foto Juliane Koepcke di Commons berlisensi CC BY-SA **2.0** — di luar daftar putih K9 (hanya SA 4.0/3.0) — dan foto LANSA Electra berlisensi GFDL; keduanya gugur betapapun tepatnya.
+3. **Lisensi per berkas, bukan per situs.** Wikimedia Commons dan Internet Archive memuat banyak berkas bukan-bebas di samping yang bebas. Yang berlaku adalah lisensi yang tertulis di **halaman berkas itu**, dibaca pada hari unduh — bukan cuplikan hasil pencarian, bukan reputasi situsnya.
+4. **Setiap shot terisi atau keputusannya terlihat.** Shot yang tidak terisi bukan kegagalan yang disembunyikan — ia celah dengan strategi tertulis yang bisa dilihat user di laporan celah (§6). Yang dilarang adalah menambalnya diam-diam dengan gambar seadanya.
+5. **Kualitas dilaporkan apa adanya.** Resolusi berkas dicatat dari berkasnya. Berkas kecil yang diperbesar tetap berkas kecil — upscale tidak menaikkan status kualitasnya (§5).
+6. **Referensi ≠ produksi.** Footage untuk studi gaya tidak pernah masuk video dan tidak tunduk gerbang lisensi produksi; footage produksi tidak pernah lolos tanpa gerbang itu. Keduanya tidak dicampur folder maupun aturannya (§9).
+
+## 1. Posisi & antarmuka
+
+### 1.1 Masukan wajib
+
+- **Daftar shot / niat visual** dari naskah **TERKUNCI** (script-forge, kolom Niat visual per ID) atau scene plan produksi — per shot: ID, niat visual, konteks narasi yang ditutup shot itu.
+- **Daftar putih lisensi proyek pemakai** (untuk K9: K9-edutainment.md §4, termasuk daftar hitam domain dan kelas sumber sah). Penambahan lisensi/domain ke daftar putih adalah keputusan tertulis pemilik proyek, bukan agen.
+- **Spesifikasi format** proyek: resolusi frame target (bawaan 1920×1080), rasio, fps — menentukan lantai kualitas §5.
+- Opsional: daftar fakta/lembar subjek proyek (nama orang, tempat, varian alat/kendaraan, rentang era) — bahan cek silang §4.3.
+- Opsional: **spesifikasi Lapis K dari `video-analyzer`** — berkas `spesifikasi-sumber.json` (+ tabel `.md` pendampingnya) yang diterbitkan `scripts/keputusan_sumber.py` video-analyzer dari bedah video acuan, bila produksi mengacu pada video yang sudah dianalisis. Per shot ia membawa `jalur_rekomendasi`, `ciri_spesifikasi`, dan `toleransi`; cara melampirkan dan memperlakukannya diatur di §1.4. Skill ini menerima berkasnya — menjalankan analyzer bukan urusan skill ini.
+
+### 1.2 Keluaran
+
+1. **Paket aset per shot** (§7.2): berkas terpilih + berkas cadangan, dinamai sistematis, dengan sha256.
+2. **Metadata siap-ledger** (§7.3): satu entri per berkas dalam format `aset_ledger.json` clipper — produksi menyalinnya, bukan mengetik ulang.
+3. **Dokumen `footage-<slug>.md`** (§7.1): tabel keputusan per shot, tabel penolakan, laporan celah, status gerbang.
+
+### 1.3 Konsumen
+
+- **Clipper K9** (konsumen utama): paket masuk folder `aset/` produksi; metadata masuk `aset_ledger.json`; gerbang G-FOOTAGE berdiri sebelum G-SHOT/G-LISENSI clipper — clipper tetap memeriksa ledger-nya sendiri, skill ini yang membuat isinya benar sejak awal.
+- **Produksi stickman:** referensi visual, latar, dan aset pendukung ber-shot-list.
+- **Produksi lain ber-shot-list** yang menyerahkan daftar putih + spesifikasi formatnya.
+
+### 1.4 Gerbang G-FOOTAGE
+
+**Produksi tidak mulai sebelum setiap shot berstatus TERISI atau CELAH-TERPUTUSKAN** — celah yang strateginya tertulis di laporan celah dan terlihat user. Status gerbang dicatat di dokumen keluaran: `G-FOOTAGE: LOLOS / LOLOS DENGAN CELAH (n) / BELUM`. Produksi yang dibuka di atas status BELUM, atau yang mengganti aset terpilih di tengah jalan tanpa kembali ke skill ini, melanggar gerbang — penggantian di tengah produksi adalah persis kegagalan yang membuat skill ini ada.
+
+**Peran spesifikasi Lapis K (bila dilampirkan, §1.1).** Spesifikasi video-analyzer adalah **saran rute + pita toleransi terukur, bukan vonis** — Lapis K sendiri menyatakannya saran rute bergerbang manusia, dan gerbang manusianya di rantai ini adalah gerbang ini. Perlakuannya per rute:
+
+- **CARI / ARSIP-STILL** — dicarikan skill ini seperti biasa; `ciri_spesifikasi` + `toleransi` dari spesifikasi menjadi **mistar penerimaan terukur** di samping kriteria §3.2: kandidat terpilih diukur dengan `ukur_visual.py` video-analyzer dan dicek terhadap spesifikasinya (mode cek `keputusan_sumber.py --cek`). Ciri yang meleset dari toleransi dicatat di tabel keputusan (§7.1) — sebagai alasan turun peringkat/gugur, atau sebagai penyimpangan yang diterima sadar dengan alasan tertulis (penyimpangan menuju jangkar nada produksi adalah contoh yang sah).
+- **BUAT prosedural / GENERATE AI / ANIMATE kode** — bukan dicarikan di sini. Shot diperlakukan sebagai celah anak tangga 4/5 (§6), dan bidang **`brief_create`** dari spesifikasi diteruskan **utuh** ke paket keluaran (§7) sebagai brief produksi shot itu untuk `video-creator` — skill ini tidak menulis ulang brief-nya.
+- **BELUM-PUTUS** — rute bawaan Lapis K bila ciri terukur tidak cukup untuk memutuskan. Shot ini **tidak bisa diputuskan oleh spesifikasi**: sebelum bisa berstatus TERISI atau CELAH-TERPUTUSKAN, ia wajib dilengkapi catatan protokol V4 video-analyzer atas shot acuannya atau keputusan manusia yang tertulis di laporan celah. Membuka produksi di atas shot BELUM-PUTUS yang belum diputuskan sama statusnya dengan membuka di atas BELUM.
+- **Gerbang relevansi (MANUSIA)** — setiap shot wajib punya dua kolom terisi di tabel keputusan §7.1: **`klaim_narasi`** (kalimat narasi yang dilayani shot itu) dan **`bukti_visual`** (apa di gambar berkas terpilih yang membuktikan klaim itu), dan pasangan kolom itu **ditandatangani** di blok status gerbang dokumen keluaran (nama/peran + tanggal). Kolom kosong = shot **belum bisa berstatus TERISI** — ia CELAH tertulis sampai manusia mengisinya, apa pun status berkasnya. Gerbang ini sengaja manusia: mesin belum menilai relevansi narasi↔shot (temuan T3, review Sonnet 2026-12-03) — pada produksi Tambora, analyzer menangkap temuan user soal nada tak senada secara penuh, tetapi temuan "klip tidak relevan" **lolos total dan tidak terperbaiki**, karena tidak ada lapis yang membandingkan isi shot dengan narasinya (dokumen pembandingnya: `dokumenter-tambora/recreate/analisis/perbandingan-analyzer-vs-owner.md`). Spesifikasi Lapis K dapat membawa `klaim_narasi` per shot (dari berkas teks shot produksi, `--teks-shot` di video-analyzer) — itu mengisi kolom klaim, **bukan** menggantikan vonis bukti: `bukti_visual` selalu ditulis manusia yang benar-benar melihat berkas terpilih.
+- **Penimpaan saran** — saran rute boleh ditimpa oleh bukti pencarian skill ini atau keputusan manusia, dan penimpaannya dicatat di tabel keputusan per shot beserta alasannya. Yang dilarang adalah menimpa diam-diam (§10 butir 5).
+
+### 1.5 Efisiensi tanpa menurunkan mutu
+
+Skill ini tunduk pada rencana efisiensi bersama (`workspace/rencana-efisiensi-redundansi.md`): efisiensi adalah membuang **redundansi sia-sia** dan mempertahankan **redundansi pengaman** — uji pembedanya: kalau pengulangan ini dihapus, adakah kesalahan yang kini bisa lolos tanpa ketahuan? Dua butir yang berlaku di skill ini:
+
+- **Registry lisensi per sumber adalah PRIOR, bukan bukti.** Registry sumber terbukti (§11, `references/sumber-terbukti.md`) mengurutkan pencarian dan memberi peringkat awal kandidat — ia **tidak pernah menggantikan verifikasi per berkas**: halaman berkas kandidat terpilih **dan cadangan** tetap dibuka dan dibaca lisensinya (§4.2 berlaku utuh), karena lisensi melekat pada berkas, bukan pada sumbernya.
+- **Brief terstruktur tidak menggantikan dokumen utuh.** Spesifikasi Lapis K dan berkas terstruktur lain adalah antarmuka kerja antar-tahap (§1.1, §1.4), bukan pengganti dokumen sumbernya — bila ada aturan yang meragukan atau ambigu (daftar putih proyek, syarat lisensi, varian subjek), yang dibuka dan dibaca adalah dokumen utuhnya, dan keraguan tidak pernah diselesaikan dari ringkasan.
+
+## 2. Tahap 0 — Gerbang masuk: bekukan daftar shot
+
+1. Terima daftar shot dari naskah terkunci/scene plan. Daftar shot yang masih bergerak (naskah BELUM terkunci) **tidak dicarikan** — pencarian di atas niat visual yang akan berubah adalah pekerjaan yang dibuang; kembalikan ke pemilik naskah.
+2. Untuk tiap shot, tulis ulang niat visualnya menjadi **spesifikasi cari** satu baris: subjek · era/rentang tahun · varian yang membedakan (corak, seragam, geografi, model) · medium yang dicari (§3.3) · konteks narasi satu frasa. Niat visual yang tidak bisa ditulis ulang begini terlalu kabur untuk dicari — tanyakan/nyatakan, jangan ditebak.
+3. Catat daftar putih + spesifikasi format proyek di kepala dokumen keluaran. Semua penilaian tahap berikutnya merujuk dua hal ini.
+
+**Gerbang 0:** daftar shot beku + spesifikasi cari per shot + daftar putih tercatat. Tanpa itu, pencarian tidak dibuka.
+
+## 3. Tahap 1 — Set kandidat per shot
+
+### 3.1 Kewajiban set kandidat
+
+Setiap shot dicarikan **minimal 3 kandidat berperingkat** bila pasokan memungkinkan. Bila pasokan kurang dari 3, jumlah yang benar-benar ada dicatat apa adanya ("pasokan: 1 kandidat di semua sumber di peta") — kekurangan pasokan adalah fakta laporan, bukan alasan menurunkan lantai §5 tanpa keputusan.
+
+Dari set itu dipilih: **satu TERPILIH + satu CADANGAN**. Cadangan wajib ada untuk shot yang pasokannya tipis atau lisensinya rapuh (mis. satu-satunya berkas dari satu pengunggah) — bila berkas terpilih gugur di pemeriksaan produksi, cadangan menggantikan tanpa membuka pencarian baru.
+
+### 3.2 Kriteria peringkat (urut bobot)
+
+1. **Kesesuaian subjek** — yang digambar berkas benar-benar subjek shot (orang/tempat/benda/peristiwa itu), bukan kerabatnya.
+2. **Kesesuaian era/varian** — corak/livery, seragam, model kendaraan/alat, geografi, dan rentang tahun cocok dengan era subjek. Foto Lockheed L-188 Electra milik FAA (PD-US-Gov) lolos subjek dan lisensi untuk shot pesawat Juliane, tetapi **bukan corak LANSA** — ia terpilih dengan catatan varian tertulis, dan narasi tidak boleh mengklaim corak itu (§4.3).
+3. **Resolusi** terhadap lantai §5.1.
+4. **Medium** — gerak vs diam sesuai keputusan §3.3.
+5. **Lisensi** — di dalam daftar putih; di antara yang setara, dahulukan beban paling ringan (domain publik/CC0 → CC-BY → CC-BY-SA dengan WARN share-alike sadar akibatnya).
+
+### 3.3 Keputusan medium per shot (dicatat)
+
+Footage bukan cuma stills. Untuk tiap shot diputuskan dan dicatat `medium: gerak / diam` + alasannya:
+
+- **Gerak** untuk beat aksi dan kehidupan: kendaraan bergerak, air mengalir, kerumunan, cuaca, proses — di sinilah klip stok/arsip video dicari (sumber video di `references/peta-sumber.md` ditandai eksplisit).
+- **Diam sah** untuk bukti dan dokumen: foto peristiwa, potret, dokumen, peta, objek — diam di sini bukan kekurangan; produksi yang menggerakkannya (Ken Burns) urusan tahap produksi.
+- Keputusan medium diambil dari beat narasi, bukan dari apa yang kebetulan tersedia; bila medium yang diputuskan tidak tersedia, itu celah (§6), bukan alasan mengganti medium diam-diam.
+
+### 3.4 Shot pahlawan (hero)
+
+Shot pembuka, shot klimaks, dan shot yang memikul identitas subjek boleh dibuatkan **grid pratinjau**: lembar kontak kandidat (thumbnail berdampingan + ID kandidat + lisensi + resolusi) untuk dipilih manusia. Pilihan manusia atas grid dicatat sebagai keputusan di dokumen keluaran. Shot biasa diputuskan agen dengan kriteria §3.2.
+
+Untuk kandidat **klip**, lembar kontaknya adalah contact sheet per klip — 6 frame dalam grid 3×2 yang merentang durasi klip (serapan Melvynx, §11) — karena satu thumbnail awal klip tidak mewakili isinya; frame tengah dan akhir klip stok/arsip sering berbeda subjek dari frame pertamanya. Contact sheet yang sama dipakai lagi untuk tagging di pengemasan (§7.2).
+
+### 3.5 Kelas visual terbuka, artefak data asli, dan beat lokasi
+
+Tiga aturan sumber yang lahir dari vonis G-HUMAN St. Helens (2026-12-03) — produksi itu dinilai terlalu terpaku pada footage dan membatasi diri hanya pada 2 sumber, padahal kelas visualnya jauh lebih luas:
+
+- **Kelas visual tidak dipersempit secara artifisial.** Footage gerak, potongan video, still arsip, potongan koran/media cetak, ilustrasi (termasuk ilustrasi generated AI), peta, skema/diagram, dan artefak data adalah kelas visual yang sama-sama sah, dan pilihan kelas per shot mengikuti beat narasi serta bentuk isi shot itu — bukan kebiasaan terpaku pada footage. Jumlah dan jenis sumber yang dipakai juga tidak dibatasi tanpa alasan tertulis di dokumen keluaran; pembatasan yang tidak bisa dijelaskan adalah cacat pencarian, bukan disiplin. **Batasnya:** ilustrasi generated AI sah untuk isi yang bersifat ilustratif; ia TIDAK BOLEH menyamar sebagai bukti — artefak data, dokumen, dan potongan koran yang dihadirkan sebagai bukti harus berkas aslinya, bukan hasil generate.
+- **Artefak data asli dipakai APA ADANYA — tidak pernah digambar ulang.** Seismogram, grafik instrumen, dokumen, dan tabel data adalah bukti, bukan bahan ilustrasi: berkas aslinya dipakai apa adanya (sebagai kartu arsip bila tampilannya perlu dibingkai), dan menggambar ulangnya dilarang — menggambar ulang data membuang waktu dan menimbulkan kesalahan faktual. Pelajaran St. Helens: citra seismograf digambar ulang menjadi ilustrasi yang salah, padahal artefak aslinya tersedia dan lebih benar.
+- **Beat berbentuk lokasi: peta adalah bawaan pertama.** Bila isi shot adalah lokasi — di mana sesuatu berada, menyebar, atau bergerak — dan peta bisa menyampaikannya, yang dicari/dibuat pertama adalah peta, bukan foto atau ilustrasi lokasi itu. Foto lokasi hanya dipilih bila peta tidak bisa membawa klaim narasinya, dan alasannya dicatat.
+- **Standar eksekusi PETA (bila peta dibuat, bukan ditemukan).** Peta hanya memenuhi kelas PETA bila **dirender dari data geografis asli** (Natural Earth/OpenStreetMap, atau data geo terbuka setara): garis pantai/batas mengikuti datanya, label bersih dan terbaca pada resolusi tayang. Peta sketsa, peta gambar bebas, dan peta hasil generate gambar **tidak memenuhi kelas ini** — vonis G-HUMAN St. Helens v2 (2026-12-03) atas peta kawasan yang digambar sebagai coretan adalah pelajarannya. Pengemasannya mengikuti standar eksekusi PETA di mode dokumenter `story-and-shots` (dirujuk, tidak disalin di sini): satu spec terstruktur per peta (jenis rute/titik/lokator, daftar pemberhentian, tema), renderer deterministik dengan **tema terkunci per seri/produksi**, **baris sumber wajib** pada peta, dan tempat/label yang gagal dicocokkan dengan data **dilaporkan tertulis, bukan ditebak**. **Geometri rute adalah geometri aslinya:** jalur rel/jalan digambar dari trek GeoJSON/GPX atau way OSM jalur itu — garis penghubung lurus antar-kota dilarang untuk jalur yang mengklaim geometri (pada jalur pesisir ia memotong teluk dan daratan). **Peta ukur presisi** — yang klaimnya ukuran/jarak berskala — tetap digambar programatik langsung dari data, di luar pola spec/template peta umum. (Pola pengemasan ini saduran metode dari skill peta berbasis data yang dinilai di `riset-peta-diagram-data/riset-skill-peta-ilustrasi.md`, 2026-12-03 — ditulis ulang, bukan disalin.)
+
+**Gerbang 1:** setiap shot punya set kandidat berperingkat + terpilih + cadangan (atau catatan pasokan), dan keputusan medium tertulis.
+
+## 4. Tahap 2 — Pencarian & verifikasi
+
+Peta sumber lengkap ada di `references/peta-sumber.md` — per sumber: kekuatan subjek, lisensi lazim, rute akses, jebakan. Tahap ini adalah kerajinan menjalankan peta itu.
+
+### 4.1 Formulasi query
+
+- **Sinonim subjek:** nama resmi + nama populer + nama era ("LANSA" + "Líneas Aéreas Nacionales"; "Lockheed L-188 Electra" + "Electra turboprop").
+- **Istilah era:** tahun/rentang eksplisit di query ("1971", "1970s", "Peru 1971") menyaring arsip jauh lebih baik daripada nama subjek saja.
+- **Varian bahasa:** EN sebagai bahasa utama arsip, ID untuk subjek Indonesia, dan bahasa setempat untuk subjek lokal (Peru → ES: "Pucallpa", "aeropuerto", "selva"). Nama tempat dieja persis ejaan setempat — jebakan nama mirip (kota/lokasi lain bernama sama di negara lain) disaring lewat cek §4.3.
+- **Jalur kategori:** di Commons, hasil cari terbaik sering datang dari menelusuri **kategori** dan subkategorinya, bukan dari kotak pencarian; satu berkas bagus membuka kategori berisi berkas se-zaman dari pengunggah yang sama.
+- **Query stok 4 dimensi** (serapan find-footage, §11): untuk sumber stok, rumuskan query dari subjek · gaya (sinematik, aerial, close-up, timelapse…) · orientasi (sesuai format proyek) · mood — dan minta hasil dalam set kecil per putaran (mis. 5) supaya setiap putaran benar-benar ditinjau, bukan ditumpuk. Lantai ukuran API dipakai sebagai saringan awal (video minimal setara Full HD; foto ukuran besar) sebelum kandidat masuk peringkat §3.2.
+- **Sintaks query Internet Archive** (saduran skill `ia`, §11): pencarian IA memakai field ala Lucene — `subject:"…"`, `collection:<nama>`, `creator:"…"`, `mediatype:movies|image`, rentang `date:[1971-01-01 TO 1971-12-31]`, digabung AND/OR/NOT. Untuk API `advancedsearch.php`, minta field secara eksplisit lewat `fl[]` (identifier, title, creator, date, licenseurl, downloads) dan ingat pelajaran terukurnya: field metadata yang terisi **tidak sama dengan** field yang berkualitas — verifikasi §4.2–§4.3 tetap yang memutuskan.
+- Setiap query yang menghasilkan kandidat dicatat ringkas (sumber + kata kunci) di dokumen keluaran — pencarian yang tidak tercatat tidak bisa diaudit atau diulang.
+
+### 4.2 Verifikasi lisensi — di halaman berkas, selalu
+
+1. Buka **halaman berkas** kandidat. Baca blok lisensinya persis: nama + versi (CC BY-SA **2.0** ≠ 4.0 — untuk daftar putih K9, 2.0 gugur), nama pemegang hak, syarat atribusi.
+2. Catat `halaman_lisensi_url` + `tanggal_baca_lisensi` pada hari unduh. Lisensi stok bisa berubah; lisensi dibaca ulang pada hari unduh, bukan dari ingatan atau dari kunjungan proyek sebelumnya.
+3. Cuplikan hasil pencarian (termasuk label lisensi di grid hasil) **bukan** bukti — ia hanya penunjuk ke halaman berkas.
+4. Berkas tanpa pernyataan lisensi yang bisa ditunjuk = lisensi tidak jelas = **gugur untuk produksi** (daftar hitam K9: hak cipta penuh/tidak jelas/tidak diketahui).
+
+### 4.3 Cek silang label subjek
+
+Label berkas di arsip bisa salah — oleh pengunggah, oleh pewaris metadata, oleh penerjemah otomatis. Untuk kandidat terpilih:
+
+- Buka berkas pada ukuran penuh; cocokkan isi gambar dengan deskripsi halaman (subjek, tempat, tanggal, penangkap gambar).
+- Cocokkan **varian yang membedakan** dengan lembar fakta proyek: corak pesawat, seragam, papan nama/aksara di gambar, geografi (vegetasi, arsitektur, sisi jalan). Beda varian yang material = turun peringkat atau gugur (§5), atau terpilih-dengan-catatan seperti kasus Electra FAA — dengan syarat narasi tidak mengklaim varian yang tidak ada.
+- **Jebakan nama tempat/orang:** nama yang sama untuk tempat berbeda (kabupaten/kota kembar lintas negara), orang bernama sama beda era. Tanggal berkas dan konteks kategori adalah penyaringnya.
+- **Kecurigaan arsip palsu:** foto "arsip" yang ternyata hasil generate AI (anatomi/teks latar mustahil, gaya terlalu bersih untuk era yang diklaim, pengunggah massal tanpa provenance) — perlakukan sebagai §5 kode AIP; provenance pengunggah dan riwayat berkas adalah buktinya.
+
+**Gerbang 2:** setiap kandidat terpilih + cadangan sudah diverifikasi lisensinya di halaman berkas dan lolos cek silang subjek; yang gugur masuk tabel penolakan (§5.3).
+
+## 5. Tahap 3 — Lantai kualitas & taksonomi penolakan
+
+### 5.1 Lantai resolusi
+
+- **Frame penuh 1920×1080:** still terpilih minimal **1920 px di sisi lebar** (atau 1080 px di sisi tinggi untuk potret yang memang mengisi frame) — di bawah itu berkas ditandai `di_bawah_lantai: true` + catatan risiko upscale (lunak, artefak) di dokumen keluaran. Berkas di bawah lantai hanya boleh TERPILIH lewat keputusan yang terlihat: tidak ada padanan di atas lantai di semua sumber peta + alasannya tertulis. Pelajaran Juliane: foto jalan Lima 1970 (PD, 706×528) tetap dipakai dan memang tampil lunak — dengan skill ini keputusan itu diambil di sini, tertulis, sebelum produksi — bukan ditemukan sesudah render.
+- **Klip video:** minimal 1080p untuk frame penuh; klip di bawahnya sama perlakuannya dengan still di bawah lantai. Durasi klip sumber ≥ durasi shot yang ditutupnya (atau strategi potongnya dicatat).
+- **Sisipan/panel sebagian frame:** lantai diskalakan proporsional terhadap luas tampilnya, dicatat per berkas.
+
+### 5.2 Taksonomi penolakan
+
+Setiap kandidat yang gugur dicatat dengan satu kode:
+
+| Kode | Sebab | Contoh nyata |
+|---|---|---|
+| `LIS` | Lisensi di luar daftar putih proyek (NC/ND, tidak jelas, GFDL untuk K9, versi tak tercantum) | Foto Juliane di Commons (CC BY-SA 2.0, daftar putih K9 hanya SA 4.0/3.0); foto LANSA Electra (GFDL 1.2) |
+| `RES` | Resolusi di bawah lantai §5.1 tanpa keputusan terlihat | Foto 706×528 untuk frame penuh |
+| `ERA` | Era/varian salah secara material (corak, seragam, model, geografi) | Electra bukan corak LANSA — untuk shot yang menuntut corak itu |
+| `SUB` | Subjek salah label / bukan subjek shot | Berkas berjudul tempat X, isinya tempat kembarannya |
+| `WM` | Watermark / pratinjau berbayar / stempel agensi | Hasil stok premium tanpa lisensi |
+| `AIP` | "Arsip palsu" bergaya AI — generate menyamar rekaman era | Foto "1971" hasil AI diunggah sebagai arsip |
+| `DUP` | Duplikat berkas yang sudah terpilih (sha256 sama) | Unggahan ulang berkas yang sama |
+
+### 5.3 Tabel penolakan
+
+Dokumen keluaran memuat tabel penolakan: kandidat · sumber · kode · alasan satu baris. Tabel ini bukan formalitas — ia bukti bahwa yang terpilih memang menang atas alternatif nyata, dan ia mencegah kandidat gugur yang sama dicari ulang di produksi berikutnya.
+
+**Gerbang 3:** tidak ada berkas terpilih yang melanggar satu pun kode di atas tanpa catatan keputusan yang terlihat user.
+
+## 6. Tahap 4 — Tangga strategi celah
+
+Shot yang set kandidatnya kosong atau seluruhnya gugur adalah **celah**. Celah ditutup dengan menaiki tangga ini **berurutan**, dan anak tangga yang dipakai + alasannya ditulis di laporan celah:
+
+1. **Arsip lain** — perluas pencarian: sumber lain di peta, kategori tetangga, varian bahasa/query lain (§4.1). Anak tangga ini wajib benar-benar dijalankan sebelum naik.
+2. **Stok** — padanan stok gratis (foto/video) untuk subjek generik yang tidak menuntut berkas peristiwa aslinya.
+3. **Reframing subjek terkait** — ganti sudut ke subjek yang sah dan tersedia tanpa mengubah makna narasi: tempatnya hari ini, alat sejenis seera dengan catatan varian, detail/bagian dari subjek (bukan keseluruhannya). Reframing yang mengubah klaim narasi **tidak sah** di sini — itu anak tangga 6.
+4. **Grafis buatan sendiri** — peta, diagram, kartu, ilustrasi grafis; **wajib berlabel** sesuai aturan proyek (mis. label "ILUSTRASI GRAFIS" seperti praktik Juliane untuk baris kursi di hutan dan sandal). Pelajaran Juliane: grafis darurat di tengah produksi itu sah isinya tetapi salah tempatnya — di skill ini ia keputusan anak tangga 4 yang tertulis, bukan tambalan.
+5. **Generate AI** — mengikuti aturan proyek pemakai (untuk K9: blok `ai` di ledger, keputusan `ai.realistis` oleh manusia, label layar + pengungkapan YouTube bila realistis; wajah/tubuh orang nyata realistis = risiko tertinggi, hindari). Berkas AI tidak pernah menyamar sebagai arsip (bandingkan kode `AIP` — yang dilarang adalah penyamarannya, bukan AI-nya).
+6. **Usulan ubah/hapus shot** — dikembalikan ke pemilik naskah/produksi sebagai usulan tertulis (shot diganti niat visualnya, digabung, atau dihapus). Keputusan di anak tangga ini **bukan milik skill ini** — skill hanya mengusulkan dengan bukti celahnya.
+
+**Gerbang 4 (menyatu dengan G-FOOTAGE §1.4):** setiap celah punya anak tangga + alasan tertulis; laporan celah adalah bagian dokumen keluaran yang dibaca user sebelum produksi dibuka.
+
+## 7. Tahap 5 — Pengemasan & format keluaran
+
+### 7.1 Dokumen `footage-<slug>.md`
+
+Satu dokumen per produksi, susunannya:
+
+```
+# Footage: <judul produksi>
+Proyek pemakai: <K9 / stickman / …> · Daftar putih: <rujukan> · Format: <1920×1080, …>
+Daftar shot sumber: <nama berkas + status TERKUNCI>
+
+## Keputusan per shot
+| Shot | Spesifikasi cari | Klaim narasi | Bukti visual | Medium | Kandidat (peringkat) | Terpilih | Cadangan | Berkas | Lisensi |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S06 | potret subjek di lokasi X, 2004 | "…" (kalimat narasi yang dilayani shot) | … (yang terlihat di gambar terpilih dan membuktikan klaim) | diam | 3 | … | … | S06__….jpg | CC BY-SA 3.0 |
+
+## Penolakan
+| Kandidat | Sumber | Kode | Alasan |
+|---|---|---|---|
+
+## Laporan celah
+| Shot | Anak tangga | Strategi | Alasan |
+|---|---|---|---|
+
+## Status gerbang
+G-FOOTAGE: LOLOS / LOLOS DENGAN CELAH (n) / BELUM — <catatan>
+Relevansi per shot (klaim_narasi ↔ bukti_visual) diperiksa & ditandatangani: <nama/peran> — <tanggal>
+```
+
+Dua kolom relevansi di tabel keputusan bersifat **wajib per shot** (gerbang relevansi §1.4): `klaim_narasi` adalah kalimat narasi yang dilayani shot itu — diambil dari naskah terkunci atau dari bidang `klaim_narasi` spesifikasi Lapis K bila dilampirkan — dan `bukti_visual` adalah pengamatan manusia atas berkas terpilih: unsur gambar yang membuat klaim itu benar di layar (subjek, tindakan, tempat, angka pada diagram). Baris dengan salah satu kolom kosong tidak boleh dihitung TERISI; ia masuk laporan celah sebagai celah relevansi dengan strategi "menunggu pemeriksaan manusia", dan baris tanda tangan di status gerbang adalah bukti pemeriksaan itu terjadi. Untuk shot ber-rute create (anak tangga 4/5), `bukti_visual` diisi sesudah berkas jadinya ada dan dilihat — gerbangnya berlaku sama, waktunya mengikuti ketersediaan gambarnya.
+
+### 7.2 Paket aset
+
+- Folder paket satu per produksi (bawaan: `footage-paket/` di folder proyek, atau langsung folder `aset/` produksi pemakai bila produksinya sudah ada) — isinya hanya berkas **terpilih + cadangan**; berkas kandidat yang gugur tidak ikut (jejaknya cukup di tabel penolakan).
+- **Brief create yang diteruskan (dari spesifikasi Lapis K, §1.4):** shot ber-rute BUAT prosedural / GENERATE AI / ANIMATE kode tidak punya berkas aset di paket; bidang `brief_create` spesifikasinya disalin **utuh** ke dokumen keluaran (§7.1) pada baris shot itu, supaya `video-creator` menerimanya dari paket yang sama dan tidak perlu membuka berkas analyzer sendiri.
+- **Nama berkas sistematis:** `<ID-shot>__<slug-deskriptif>.<ext>` (mis. `S06__panguana-2004.jpg`, `S24__electra-faa-pd.jpg`); cadangan memakai akhiran `__cadangan`. Nama berkas = nilai `berkas` di metadata ledger — tidak diganti sesudah serah terima.
+- Setiap berkas dihitung **sha256** pada saat pengemasan; sha dicatat di metadata dan tidak berubah sesudahnya (berkas yang berubah = berkas baru, dicari ulang gerbangnya).
+- **Rendisi terdekat, bukan selalu original** (serapan find-footage): bila sumber menyediakan beberapa rendisi/ukuran, unduh rendisi yang resolusinya terdekat di atas kebutuhan tampil shot-nya — original raksasa diunduh hanya bila shot memang menuntutnya (frame penuh + ruang gerak produksi). Resolusi berkas yang dicatat tetap resolusi rendisi yang benar-benar diunduh.
+- **Sidecar lisensi per berkas** (saduran stock-footage-sourcer): selain entri ledger terpusat (§7.3), setiap berkas boleh disertai berkas pendamping `<nama-berkas>.lisensi.json` berisi sumber, lisensi, URL asal, halaman lisensi, dan atribusi — jejak kertas yang menempel ke berkasnya bila paket berpindah folder atau dipakai ulang produksi lain dan ledger terpusatnya tertinggal.
+- **Indeks paket `indeks-aset.md`** (serapan Melvynx): satu baris per berkas dalam paket — ID shot · nama berkas · subjek satu frasa · medium · durasi/orientasi (dari ffprobe, untuk klip) · lisensi · dipakai-di. Indeks ini yang dibaca agen produksi untuk menemukan aset tanpa membuka berkas satu per satu, dan kolom dipakai-di yang terus diisi adalah bahan pakai-ulang antar-produksi (pola yang terbukti pada Juliane Fern, lihat registry). Untuk klip, indeks juga memuat **tag isi** (judul, deskripsi, mood, kata kunci — ditulis dari contact sheet §3.4, bukan dari nama berkas) dan, untuk klip yang jauh lebih panjang dari shot-nya, **rentang momen terbaik** dalam detik (saduran watchgabe) supaya produksi memotong dari rentang yang sudah dinilai, bukan menebak.
+- Berkas di dalam paket tidak diubah isinya sesudah pengemasan (tidak di-encode ulang, tidak dipangkas di skill ini) — pemotongan dan perlakuan adalah tahap produksi; sha256 di atas adalah jaminannya.
+
+### 7.3 Metadata siap-ledger
+
+Satu entri JSON per berkas, persis format `aset_ledger.json` clipper K9 (§8 dokumen K9) — produksi menyalin entri ini, bukan mengetik ulang:
+
+| Kunci | Isi dari skill ini |
+|---|---|
+| `id`, `jenis` (`still`/`clip`) | id aset + jenis berkas |
+| `berkas` | nama berkas §7.2, relatif ke folder aset produksi |
+| `sumber_kelas` | `publik_arsip` / `cc` / `stock_gratis` / `buatan_sendiri` / `ai` (kelas sumber sah K9 §4) |
+| `sumber_url`, `halaman_lisensi_url`, `tanggal_baca_lisensi` | dari verifikasi §4.2 |
+| `lisensi` | string persis daftar putih (mis. `CC-BY-SA-3.0`, `PD-US-Gov`, `buatan-sendiri`) — string yang tidak persis pernah menggagalkan G-LISENSI Juliane-Fern pada putaran pertama; samakan ejaannya dengan ledger proyek |
+| `pembuat`, `atribusi_teks` | teks atribusi persis dari halaman berkas, siap diekspor produksi ke deskripsi video |
+| `sha256` | dari §7.2 |
+| `ai.*` (bila anak tangga 5) | `ai_generated: true` + `tool`, `tanggal`, `prompt_ref`; `ai.realistis` dan `ai.label_layar` **dikosongkan untuk diputuskan manusia** di gerbang lisensi produksi — skill ini tidak mengisi keputusan manusia itu |
+
+**Gerbang 5:** paket + dokumen + metadata konsisten satu sama lain (nama berkas, sha, lisensi) — ketidakcocokan diperbaiki di skill ini, bukan ditemukan produksi.
+
+## 8. Antarmuka
+
+Masukan skill ini:
+
+- **Dari skill naskah** (`script-forge` / tahap naskah produksi): naskah TERKUNCI atau scene plan — sumber daftar shot §2.
+- **Dari `video-analyzer`:** berkas `spesifikasi-sumber.json` Lapis K (`keputusan_sumber.py`) dari bedah video acuan — saran rute + `ciri_spesifikasi` + `toleransi` per shot, dan bidang `brief_create` untuk shot ber-rute create. Cara melampirkan dan memperlakukannya: §1.4.
+- **Dari proyek pemakai:** daftar putih lisensi + spesifikasi format + lembar fakta subjek (§1.1).
+
+Keluaran skill ini menjadi masukan bagi:
+
+- **Tahap produksi** (clipper K9, stickman, lainnya): paket aset (§7.2) untuk folder aset produksi + entri metadata (§7.3) untuk ledger — produksi mengisi kolom produksinya sendiri (`aset` di shot_plan, `narasi_menambah`, label layar) di atas berkas yang sudah terbukti.
+- **Gerbang lisensi produksi** (G-LISENSI clipper): ledger yang isinya sudah diverifikasi per berkas sejak dari skill ini.
+- **User:** dokumen `footage-<slug>.md` (§7.1) — tempat keputusan celah dan grid hero dibaca dan disahkan sebelum produksi.
+
+Yang **bukan** urusan skill ini: menulis/mengubah naskah (anak tangga 6 hanya mengusulkan), merakit dan me-render video, memutuskan pengungkapan AI final (keputusan manusia di produksi), dan mengunduh footage untuk ditonton/dipelajari (§9).
+
+## 9. Referensi vs produksi — pemisahan tegas
+
+| | Footage REFERENSI | Footage PRODUKSI |
+|---|---|---|
+| Tujuan | Studi gaya, komposisi, gerak (mis. mempelajari video Fern) | Masuk ke video yang diterbitkan |
+| Sumber | Apa pun yang bisa ditonton, termasuk YouTube/Invidious | Hanya yang lolos daftar putih + verifikasi §4.2 |
+| Lisensi | Tidak digerbangi (tidak diterbitkan ulang) | Gerbang penuh skill ini |
+| Folder | Folder studi/referensi proyek, terpisah fisik | Paket aset §7.2 |
+| Cara ambil | Tautan/tangkapan layar studi; unduhan studi ditandai REFERENSI | Unduh berkas penuh + sha256 + metadata |
+
+Mencampur keduanya — memakai berkas studi sebagai aset, atau menyimpan aset produksi di folder studi — adalah pelanggaran skill. YouTube/Invidious secara khusus: sah sebagai jendela studi, **bukan** sumber footage produksi (hak cipta + domainnya di daftar hitam K9).
+
+## 10. Yang dilarang
+
+1. **Mengunduh dari sumber tanpa lisensi jelas untuk produksi** — termasuk arsip pers (AP/Reuters/Getty dan sejenisnya) yang fotonya umumnya **bukan** bebas pakai, dan klip kreator lain/film/TV/trailer (daftar hitam K9 §4 berlaku utuh untuk konsumen K9).
+2. **Memakai cuplikan lisensi dari hasil pencarian** tanpa membuka halaman berkas (§4.2) — label di grid hasil bukan bukti lisensi.
+3. **Menaikkan resolusi berkas kecil lalu melaporkannya sebagai kualitas asli** — upscale boleh sebagai perlakuan produksi, tetapi status berkas di dokumen tetap resolusi aslinya (§5.1).
+4. **Memakai yt-dlp atau pengunduh sejenis untuk footage produksi** — dari platform mana pun. (Unduhan studi gaya adalah wilayah §9 dengan aturannya sendiri dan tidak pernah menyeberang ke produksi.)
+5. **Substitusi diam-diam** — mengganti berkas terpilih, menurunkan lantai, atau menutup celah tanpa mencatatnya di dokumen keluaran; dan membuka produksi di atas status G-FOOTAGE BELUM (§1.4).
+6. **Mengarang metadata** — atribusi, pembuat, tanggal baca lisensi, atau sha256 yang tidak berasal dari berkas dan halaman berkasnya.
+7. **Menyalin daftar putih/format saingan** — daftar putih dan format ledger adalah milik proyek pemakai (K9 §4/§8); skill ini mengkonsumsinya, tidak menerbitkannya ulang sebagai versi sendiri.
+8. **Unduh massal/scraping** yang melanggar ketentuan sumber — unduh per berkas dengan provenance tercatat, mengikuti batas dan ketentuan tiap sumber di peta.
+9. **Mengisi slot dengan kandidat tangensial** (saduran stock-footage-sourcer) — bila tidak ada kandidat yang benar-benar cocok dari sumber berlisensi, jawabannya adalah celah yang dilaporkan (§6), bukan berkas yang "lumayan mirip" dipaksakan masuk. Slot yang terisi salah lebih buruk daripada slot yang jujur kosong.
+10. **Mengabaikan etika akses sumber** (serapan fuzheado IA): permintaan otomatis ke arsip memakai User-Agent deskriptif dan pacing yang wajar; batas laju dan sinyal 429/Retry-After sumber dipatuhi, bukan diakali. Sumber yang diblokir karena perilaku agen adalah sumber yang hilang untuk semua produksi berikutnya.
+11. **Fallback berbayar tanpa keputusan user** (saduran stock-footage-sourcer): sumber stok berbayar hanya dipakai bila kredensialnya milik user sendiri dan sudah terkonfigurasi, dan pemakaiannya untuk produksi itu diputuskan user — skill tidak mendaftarkan akun berbayar atas nama siapa pun.
+
+## 11. Sumber, rujukan, dan registry
+
+- **Doktrin lisensi + format ledger (milik proyek pemakai, dirujuk penuh):** `references/K9-edutainment.md` di skill `clipper-ultimate` — daftar putih/hitam §4, pengungkapan AI §6, format ledger §8, gerbang §14. Skill ini menyuapi §4 dan §8 itu; ia tidak mengubahnya.
+- **Pola struktur skill:** `pencipta-bgm-sfx` — analog audio dari skill ini (tahap bergerbang, jalur pilih-dulu, registry pelajaran kasus). Kedua skill berbagi doktrin: gerbang mengalahkan selera, keputusan tercatat, telinga/mata user gerbang terakhir.
+- **Peta sumber:** `references/peta-sumber.md` — sumber per jenis subjek dengan rute akses dan jebakannya.
+- **Registry sumber terbukti:** `references/sumber-terbukti.md` — hanya sumber yang benar-benar pernah mengantarkan aset lolos gerbang yang boleh masuk; entri awalnya adalah pelajaran nyata dua produksi Juliane.
+- **Donor open-source (diserap/disadur 2026-12-02, perintah user; dokumen riset: `workspace/riset-video-creator/kandidat-footage-finder.md`):**
+  - **Melvynx/video-agent-skills — broll** (MIT — DISERAP): disiplin pustaka aset — contact sheet 6 frame per klip (§3.4), indeks satu-baris-per-berkas + metadata teknis ffprobe + tagging isi + kolom dipakai-di (§7.2).
+  - **DojoCodingLabs/remotion-superpowers — find-footage** (MIT — DISERAP): query stok 4 dimensi + set hasil kecil per putaran + lantai ukuran API (§4.1), rendisi terdekat ke kebutuhan tampil (§7.2).
+  - **fuzheado/Internet-Archive-AI-Skills — internet-archive-api** (MIT — DISERAP): pola field `advancedsearch.php` per mediatype + peringatan field-terisi ≠ berkualitas (§4.1), User-Agent deskriptif + disiplin rate limit (§10 butir 10).
+  - **hsassman/hyperframes-skills — stock-footage-sourcer** (tanpa lisensi — DISADUR, metode ditulis ulang, nol salinan): sidecar lisensi per berkas (§7.2), larangan mengisi slot tangensial (§10 butir 9), fallback berbayar hanya berkredensial user (§10 butir 11); tangga prioritas stoknya menyatu dengan urutan peta sumber kami, bukan menggantikannya.
+  - **brewsterkahle/internet-archive-skills — ia** (AGPL-3.0 — DISADUR metode saja): sintaks query field IA (§4.1). Instruksi pemasangan alat di dalam repo donor dicatat di dokumen riset dan tidak diikuti.
+  - **watchgabe/claude-broll-library** (tanpa lisensi — DISADUR satu gagasan): rentang momen terbaik per klip panjang di indeks paket (§7.2).
+  - Status serapan: metode-metode ini memperkaya tahap yang ada; tidak satu pun mengubah gerbang, daftar putih, atau format ledger — dan serapan **bukan** validasi (status [T] skill tidak berubah oleh serapan).
+
+## 12. Kasus nyata — dua produksi Juliane (bukti kebutuhan, bukan validasi)
+
+Skill ini belum pernah menjalankan satu produksi pun; dua kasus di bawah adalah alasan ia ada, dan akan menjadi pembanding saat pemakaian pertamanya dinilai.
+
+**Juliane v2 (K9, 2026-12-01).** 30 berkas Commons diunduh satu per satu via API dengan metadata lisensi; ledger 64 entri, 0 FAIL — tetapi keputusan sulitnya semua terjadi di tengah produksi: 6 aset berlisensi CC BY-SA 2.0 **ditarik sesudah terlanjur dipilih** dan diganti padanan daftar putih; foto Juliane sendiri gugur total (semua CC BY-SA 2.0) sehingga shot subjek memakai kartu nama + foto lokasi; foto Electra LANSA gugur (GFDL) dan penggantinya bukan corak LANSA; foto Lima 1970 706×528 tetap dipakai dan tampil lunak; tiga niat visual (mengarungi sungai, baris kursi, sandal) diganti ilustrasi grafis berlabel oleh produser di tempat. Dengan skill ini: penarikan terjadi di Tahap 2–3, foto subjek menjadi celah anak tangga 3–4 yang terlihat user sebelum produksi, dan foto lunak menjadi keputusan §5.1 yang tertulis.
+
+**Juliane versi Fern (K9, 2026-12-02).** Aset v2 dipakai ulang byte-identik (sha256 ledger sama) — bukti nilai paket aset yang rapi — dan pola yang sama berulang pada sisa shot: dua shot (S55/S61) menjadi kartu nama karena tidak ada foto berlisensi putih, satu shot (S47) diganti foto hutan oleh produser. Vonis user atas produksi ini, bersama vonis yang sama atas v2, adalah perintah lahirnya skill ini: **naskah bagus, pemilihan footage kurang bagus** — dan perbaikannya adalah tahap, bukan nasihat.
